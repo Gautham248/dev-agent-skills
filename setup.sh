@@ -294,17 +294,14 @@ inject_protocol_pointers() {
 # drift apart the way a separate direct-edit pass previously could.
 #
 # This repo's own AGENTS.md is a generated artifact, not a hand-maintained
-# file: its source of truth is config/AGENT-STANDING-RULES.md, and its
-# resolved script paths are machine-specific. Both AGENTS.md and its
-# .agents-md.sha256 sidecar are gitignored here (see .gitignore) for exactly
-# that reason — committing them would ship one developer's absolute paths and
-# churn on every other machine's setup run. Regenerate unconditionally
-# (write --force) so a re-clone to a new location — or a machine whose local
-# AGENTS.md carries someone else's absolute paths — self-corrects on every
-# `bash setup.sh` run. The content-hash FRESH check is the wrong gate here:
-# the sidecar's full_hash describes whatever machine last wrote the file, not
-# whether the file is right for this one, so a "fresh" file can still carry
-# the wrong paths. Because it is regenerated here, the resolved AGENTS.md
+# file: its source of truth is config/AGENT-STANDING-RULES.md. Its script
+# paths are written as ${DEV_AGENT_SKILLS:-$HOME/dev-agent-skills}, the same
+# text on every machine, which the shell running a rule expands to wherever
+# this checkout lives (see the DEV_AGENT_SKILLS warning below). That is also
+# what lets a project commit its AGENTS.md and sidecar. This repo still
+# gitignores its own copy because it is regenerated here, unconditionally
+# (write --force), on every `bash setup.sh` run, so it always matches the
+# current template. Because it is regenerated here, the resolved AGENTS.md
 # (not the placeholder template) is what the OpenCode and Claude Code
 # global-config blocks below point their instructions/imports at.
 
@@ -316,6 +313,15 @@ sync_own_agents_md() {
   fi
 
   (cd "$SKILLS_DIR" && bash "$sync_script" write --force)
+
+  # AGENTS.md points at the scripts as ${DEV_AGENT_SKILLS:-$HOME/dev-agent-skills},
+  # so a checkout anywhere else needs DEV_AGENT_SKILLS set, or Rule 0 and Rule
+  # 0c fail with "No such file or directory".
+  if [ "${DEV_AGENT_SKILLS:-$HOME/dev-agent-skills}" != "$SKILLS_DIR" ]; then
+    echo "  ⚠️  This checkout is at $SKILLS_DIR, but AGENTS.md looks for the scripts at"
+    echo "     \${DEV_AGENT_SKILLS:-\$HOME/dev-agent-skills}. Add this to your shell profile:"
+    echo "       export DEV_AGENT_SKILLS=\"$SKILLS_DIR\""
+  fi
 }
 
 sync_own_agents_md

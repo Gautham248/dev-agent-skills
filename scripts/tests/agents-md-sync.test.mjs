@@ -52,6 +52,35 @@ describe("agents-md-sync.sh status / write", () => {
     assert.ok(content.includes("/scripts/work-log-cli.mjs"));
   });
 
+  test("write uses portable script paths and marker, never this checkout's absolute path", () => {
+    const repo = tmpRepo();
+    run(repo, "write");
+    const content = fs.readFileSync(path.join(repo, "AGENTS.md"), "utf8");
+    const skillsDir = path.resolve(HERE, "..", "..");
+    assert.ok(!content.includes(skillsDir), "no absolute path to this checkout");
+    assert.ok(
+      content.includes('bash "${DEV_AGENT_SKILLS:-$HOME/dev-agent-skills}"/scripts/agents-md-sync.sh status'),
+    );
+    assert.ok(
+      content.includes('node "${DEV_AGENT_SKILLS:-$HOME/dev-agent-skills}"/scripts/work-log-cli.mjs init'),
+    );
+  });
+
+  test("the Rule 0 command written into AGENTS.md runs when DEV_AGENT_SKILLS points here", () => {
+    const repo = tmpRepo();
+    run(repo, "write");
+    const content = fs.readFileSync(path.join(repo, "AGENTS.md"), "utf8");
+    const cmd = content.match(/^bash .*agents-md-sync\.sh status$/m)?.[0];
+    assert.ok(cmd, "Rule 0 status command present");
+    const res = spawnSync("bash", ["-c", cmd], {
+      cwd: repo,
+      encoding: "utf8",
+      env: { ...process.env, DEV_AGENT_SKILLS: path.resolve(HERE, "..", "..") },
+    });
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(res.stdout.trim(), "AGENTS_OURS_FRESH");
+  });
+
   test("hand-editing a written file reports TAMPERED, then accept re-baselines to FRESH", () => {
     const repo = tmpRepo();
     run(repo, "write");

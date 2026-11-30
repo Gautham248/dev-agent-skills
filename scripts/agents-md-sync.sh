@@ -49,7 +49,18 @@ STANDING_RULES="$SKILLS_DIR/config/AGENT-STANDING-RULES.md"
 AGENTS_FILE="AGENTS.md"
 SIDECAR_FILE=".agents-md.sha256"
 
-BEGIN_MARK="<!-- BEGIN dev-agent-skills managed block (do not edit by hand -- source of truth is $STANDING_RULES) -->"
+# Everything written into a project's AGENTS.md must be the same on every
+# machine: the file (and its sidecar) gets committed to the project, so an
+# absolute path here would ship one developer's home folder and churn on
+# every other machine's re-sync. The marker names the template by its path
+# inside this repo, and the script pointers below use PORTABLE_SKILLS_DIR.
+BEGIN_MARK="<!-- BEGIN dev-agent-skills managed block (do not edit by hand -- source of truth is dev-agent-skills/config/AGENT-STANDING-RULES.md) -->"
+
+# How AGENTS.md refers to this checkout: $DEV_AGENT_SKILLS if set, else
+# ~/dev-agent-skills. Kept literal (single quotes) so the shell running the
+# rule expands it on that machine, not this one.
+PORTABLE_SKILLS_DIR='"${DEV_AGENT_SKILLS:-$HOME/dev-agent-skills}"'
+
 END_MARK="<!-- END dev-agent-skills managed block -->"
 
 hash_file() {
@@ -75,16 +86,17 @@ require_standing_rules() {
 }
 
 resolve_placeholders() {
-  # Prints the canonical rules to stdout with the two machine-specific script
-  # pointers substituted in — never touches $STANDING_RULES on disk. This is
+  # Prints the canonical rules to stdout with the two script pointers
+  # substituted in, as PORTABLE_SKILLS_DIR paths that read the same on every
+  # machine — never touches $STANDING_RULES on disk. This is
   # the ONLY place either placeholder is ever resolved: config/AGENT-STANDING-RULES.md
   # stays a stable, byte-identical template on every machine and in every
   # commit, forever. Resolution and hashing (in cmd_write/cmd_append) happen
   # on the exact same in-memory content, so the sidecar can never describe
   # anything other than what's actually on disk in $AGENTS_FILE.
   require_standing_rules
-  local sync_script_path="$SKILLS_DIR/scripts/agents-md-sync.sh"
-  local work_log_cli_path="$SKILLS_DIR/scripts/work-log-cli.mjs"
+  local sync_script_path="$PORTABLE_SKILLS_DIR/scripts/agents-md-sync.sh"
+  local work_log_cli_path="$PORTABLE_SKILLS_DIR/scripts/work-log-cli.mjs"
   # Escape each path before using it as a sed replacement: a checkout path
   # containing &, \, or the | delimiter would otherwise corrupt the resolved
   # output. The placeholder patterns themselves are literal, so only the
