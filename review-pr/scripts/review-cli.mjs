@@ -325,6 +325,17 @@ function gh(argv) {
   return execFileSync("gh", argv, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 }
 
+// REST, not `gh pr view`: Claude cloud sessions reject GitHub's GraphQL API.
+function prMeta(repo, pr) {
+  const p = JSON.parse(gh(["api", `repos/${repo}/pulls/${pr}`]));
+  return {
+    author: { login: p.user?.login },
+    headRefOid: p.head?.sha,
+    state: p.merged ? "MERGED" : String(p.state).toUpperCase(),
+    isDraft: p.draft === true,
+  };
+}
+
 function cmdPost(a) {
   const repo = a.repo;
   const pr = a.pr;
@@ -361,11 +372,12 @@ function cmdPost(a) {
   if (!dryRun) {
     let meta;
     try {
-      meta = JSON.parse(gh(["pr", "view", String(pr), "--repo", repo, "--json", "author,headRefOid,state"]));
+      meta = prMeta(repo, pr);
     } catch (e) {
-      die(`gh pr view failed: ${e.stderr || e.message}`);
+      die(`PR lookup failed: ${e.stderr || e.message}`);
     }
     if (meta.state !== "OPEN") die(`PR is ${meta.state}, not OPEN — refusing to review a closed PR.`);
+    if (meta.isDraft && a.publish === true) die("PR is a draft — not publishing.");
     prAuthor = meta.author?.login;
 
     const staleness = assertHeadUnchanged(a["head-sha"], meta.headRefOid);
@@ -657,7 +669,7 @@ function cmdSubmit(a) {
   // stranded rather than losing it -- recoverable, but confusing.
   let meta, reviewer;
   try {
-    meta = JSON.parse(gh(["pr", "view", String(pr), "--repo", repo, "--json", "author,state"]));
+    meta = prMeta(repo, pr);
     reviewer = gh(["api", "user", "--jq", ".login"]).trim();
   } catch (e) {
     die(`could not read PR or viewer identity: ${e.stderr || e.message}`);
